@@ -1,7 +1,7 @@
 # Preparing a release
 
-This document covers creating a reviewable source tree and release artifacts.
-It does not upload files, create a remote repository, or publish to PyPI.
+This document covers release checks and the automatic GitHub Release-to-PyPI
+workflow. Local validation commands do not publish; the release workflow does.
 
 ## Before the first GitHub push
 
@@ -86,7 +86,48 @@ installation needed only for login.
    as the basis for a GitHub release. Attach only the checked wheel and source
    archive if binary/source assets are desired.
 
-The CI workflow validates pull requests and pushes; it has no automatic
-publishing step. PyPI publication is a separate decision that requires checking
-name availability and configuring the registry's publishing credentials or
-trusted publisher settings.
+The regular CI remains one Ubuntu/Python 3.12 test job. Publishing is handled
+by a separate workflow triggered only by a published GitHub Release.
+
+## Automatic PyPI publishing
+
+`.github/workflows/publish.yml` follows the same Trusted Publishing approach as
+`deltaaa00/iprad`: it runs on `release: published`, uses Python 3.12 in the `pypi`
+environment, and obtains a short-lived identity through `id-token: write`.
+No PyPI API token is stored in GitHub secrets.
+
+### One-time PyPI setup
+
+For a new project, open [PyPI account publishing settings](https://pypi.org/manage/account/publishing/)
+and add a pending GitHub Trusted Publisher with these exact values:
+
+| Field | Value |
+| --- | --- |
+| PyPI project name | `nit-tools` |
+| GitHub owner | `deltaaa00` |
+| Repository name | `NIT-Tools` |
+| Workflow filename | `publish.yml` |
+| Environment name | `pypi` |
+
+If the PyPI project already belongs to you, add the same publisher through that
+project's **Publishing** settings instead. Pending publishers do not reserve
+the package name. Setup on PyPI is required before the upload can succeed;
+committing the workflow alone does not authorize PyPI publication. See the
+[official Trusted Publishing setup](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
+
+### Publish a version
+
+1. Set `version` in `pyproject.toml`, update the changelog, and commit/push.
+2. Create a GitHub Release with a matching tag, such as `v0.1.0` for `0.1.0`.
+3. Publish the release. Draft releases do not trigger publishing.
+
+The workflow checks the tag against the package version, installs the library,
+runs its synthetic tests, builds the wheel and source archive, validates their
+metadata and contents, and uploads them to PyPI with Trusted Publishing.
+There is no `skip-existing`: each new release needs a new version/file set.
+
+Before the PyPI upload, it saves both files as the `nit-tools-dist` artifact for
+30 days. Download them from **Actions → Publish to PyPI → the run → Artifacts**.
+Artifacts remain available if the later PyPI authorization/upload step fails.
+A push or pull request runs normal CI and does not publish a package.
+

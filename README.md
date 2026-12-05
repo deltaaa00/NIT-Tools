@@ -1,15 +1,15 @@
 <p align="center">
   <a href="https://app.nit.school/">
-    <img src="docs/assets/nit-logo.jpg" alt="NIT service logo" width="112" height="112">
+    <img src="https://raw.githubusercontent.com/deltaaa00/NIT-Tools/main/docs/assets/nit-logo.jpg" alt="NIT service logo" width="112" height="112">
   </a>
 </p>
 
 # nit-tools
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](#installation)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-52796F)](LICENSE)
-[![API: student only](https://img.shields.io/badge/API-student%20only-D28B26)](docs/api.md)
-[![Status: alpha](https://img.shields.io/badge/status-alpha-707780)](CHANGELOG.md)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-52796F)](https://github.com/deltaaa00/NIT-Tools/blob/main/LICENSE)
+[![API: student only](https://img.shields.io/badge/API-student%20only-D28B26)](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/api.md)
+[![Status: alpha](https://img.shields.io/badge/status-alpha-707780)](https://github.com/deltaaa00/NIT-Tools/blob/main/CHANGELOG.md)
 
 An unofficial Python client for the **student-facing NIT electronic diary**.
 Read lessons, homework, marks, classmates, teachers, and profiles; download
@@ -19,7 +19,7 @@ homework attachments; and create Excel reports.
 maintained by NIT or the operators of nit.school. The official service is
 [the NIT electronic diary](https://app.nit.school/); platform information is
 available at [nit.school](https://nit.school/). The logo above identifies the
-service, not an affiliation; see the [asset notice](docs/assets/README.md).
+service, not an affiliation; see the [asset notice](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/assets/README.md).
 
 The implementation is based on reverse engineering of requests made by the
 website to its internal API. It signs in through the normal website and uses
@@ -46,8 +46,8 @@ for the teacher API may be considered in the future.
 - [Development](#development)
 - [License](#license)
 
-The [API reference](docs/api.md) documents public methods, arguments, return
-types, and models. See [release preparation](docs/releasing.md) for packaging
+The [API reference](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/api.md) documents public methods, arguments, return
+types, and models. See [release preparation](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/releasing.md) for packaging
 and GitHub release checks.
 
 ## Installation
@@ -73,7 +73,7 @@ already been published.
 
 ## Quick start
 
-Copy [.env.example](.env.example) to `.env` beside your script:
+Copy [.env.example](https://github.com/deltaaa00/NIT-Tools/blob/main/.env.example) to `.env` beside your script:
 
 ```env
 EMAIL=your@email.com
@@ -109,13 +109,13 @@ For a complete minimal example, run:
 python test_script.py
 ```
 
-[test_script.py](test_script.py) reads `.env` from its own directory and creates:
+[test_script.py](https://github.com/deltaaa00/NIT-Tools/blob/main/test_script.py) reads `.env` from its own directory and creates:
 
 - `reports/teachers.xlsx` — teacher names, subjects, and contacts.
 - `reports/november_2026.xlsx` — a detailed grade journal for November 2026.
 
 Edit the dates and output paths directly in that script. It has no CLI options.
-[examples.py](examples.py) contains additional importable examples.
+[examples.py](https://github.com/deltaaa00/NIT-Tools/blob/main/examples.py) contains additional importable examples.
 
 ## Authentication and saved sessions
 
@@ -153,7 +153,7 @@ reads them and passes them explicitly.
 
 For lower-level control, use `login()`, `auto_auth()`, `load_auth()`,
 `save_auth()`, or `NITClient.from_auth()`. Details are in the
-[authentication reference](docs/api.md#authentication).
+[authentication reference](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/api.md#authentication).
 
 Session files contain credentials in plain JSON, with owner-only permissions
 where supported. Passwords are not saved there. Token-related `localStorage`
@@ -424,7 +424,7 @@ Avoid sharing `.raw` contents or generated reports in public diagnostics.
   your own profile, or pass an explicit ID to `my_class()`.
 - **Login needs interaction:** use `headless=False` and finish the required
   school/student selection. Browser selectors are configurable through
-  `login_options`; defaults are in the [API reference](docs/api.md#login).
+  `login_options`; defaults are in the [API reference](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/api.md#login).
 - **HTTP 403:** inspect access in the official app and the request reference;
   a 403 does not establish that a token is expired. Storage 403 can indicate an
   expired signed link. Do not treat every 403 as a reason to repeat login.
@@ -451,14 +451,16 @@ python scripts/check_distribution.py dist
 
 Unit tests need no NIT account or downloaded browser. GitHub Actions is configured
 for one test job on Ubuntu with Python 3.12. Packaging and metadata checks
-remain available as local release commands. See
-[CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md),
-[SECURITY.md](SECURITY.md), and the [release checklist](docs/releasing.md).
+remain available as local release commands. Publishing a GitHub Release runs
+the separate PyPI build/publish workflow after one-time Trusted Publisher setup.
+See [PyPI publishing](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/releasing.md#automatic-pypi-publishing). See
+[CONTRIBUTING.md](https://github.com/deltaaa00/NIT-Tools/blob/main/CONTRIBUTING.md), [CHANGELOG.md](https://github.com/deltaaa00/NIT-Tools/blob/main/CHANGELOG.md),
+[SECURITY.md](https://github.com/deltaaa00/NIT-Tools/blob/main/SECURITY.md), and the [release checklist](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/releasing.md).
 
 ## License
 
 Copyright **2026 deltaaa00**. Licensed under **Apache-2.0**; see
-[LICENSE](LICENSE) and [NOTICE](NOTICE).
+[LICENSE](https://github.com/deltaaa00/NIT-Tools/blob/main/LICENSE) and [NOTICE](https://github.com/deltaaa00/NIT-Tools/blob/main/NOTICE).
 
 The license covers this project's code. NIT and other service names and marks
 remain the property of their respective owners. Use the
