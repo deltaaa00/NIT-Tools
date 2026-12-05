@@ -4,6 +4,11 @@ Changes that affect library users are recorded here.
 
 ## Unreleased
 
+- Add configurable in-memory diary caching and explicit refresh.
+- Add snapshot-based homework, mark, and attachment change tracking.
+- Add per-subject grade statistics and half-period comparisons.
+- Add AsyncNITClient with serialized worker execution and async class access.
+
 ## 0.1.0
 
 Initial student API client:

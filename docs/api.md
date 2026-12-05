@@ -332,3 +332,50 @@ Argument errors and ambiguous class-teacher selection use `ValueError`.
 Pagination inconsistency uses `RuntimeError`. Filesystem failures propagate
 as `OSError` subclasses. Permission failures are not automatically treated as
 expired tokens. No retry loop is installed for 403, 429, or 5xx errors.
+
+
+## Diary cache and change tracking
+
+`NITClient(..., cache_ttl=60)` and `NITClient.connect(..., cache_ttl=60)`
+configure an in-memory diary cache in seconds. Zero disables it; negative and
+non-finite values are rejected. `get_diary(day, refresh=False)`,
+`get_days(day, refresh=False)`, and `get_day(day, refresh=False)` accept
+`refresh=True` to bypass it. `clear_cache()` clears responses, not snapshots.
+Multi-day responses seed the cache for each returned date.
+
+`get_changes(day) -> list[DiaryChange]` fetches fresh data and compares it with
+its last successful in-memory snapshot for that user, school, and date.
+The first call returns `[]`. Errors propagate; omitted dates do not reset the
+baseline. `DiaryChange` exposes `date`, `subject`, `lesson_number`, `kind`
+(`homework`, `marks`, `attachments`), `action` (`added`, `updated`, `removed`),
+`before`, and `after`. Attachment values are filenames; refreshed signed URLs
+are ignored. Snapshots are not persisted across client instances.
+
+## Grade statistics
+
+`get_statistics(start, end, subject=None, *, request_delay=0.5)` returns
+`list[GradeStatistics]`, sorted by subject. Inclusive dates and subject filtering
+follow `get_marks_between()`. Each result exposes `subject`, `count`,
+`numeric_count`, `average`, `minimum`, `maximum`, `first_half_average`,
+`second_half_average`, and `change`. Counts exclude attendance-only entries;
+text grades contribute only to `count`. Only finite numeric values affect
+statistics. Empty numeric groups return `None` for numeric summaries.
+The first half ends at `start + (end - start) // 2`; `change` is the second-half
+mean minus the first-half mean, or `None` if either is missing. No grades yield
+an empty list. These are unweighted means, not official grades.
+
+## AsyncNITClient
+
+`AsyncNITClient` accepts the same token constructor arguments as `NITClient`.
+`AsyncNITClient.from_auth(auth, **kwargs)` returns an instance synchronously;
+`await AsyncNITClient.connect(...)` performs login in a worker.
+Await public client methods, for example `await client.get_day(day)` and
+`await client.export_marks(start, end)`. Read identity attributes normally.
+`client.my_class(class_id=None)` returns a proxy with awaitable methods.
+
+Calls use a single worker per client, preserving serialization of authentication,
+cache, and snapshot changes. Cancellation cannot terminate blocking work;
+subsequent calls remain queued behind that work. `async with client` and
+`await client.aclose()` wait for queued work and close the worker. Calls after
+closure raise `RuntimeError`. This adapter uses Requests and the existing sync
+Playwright implementation in a worker; it adds no HTTP dependency.

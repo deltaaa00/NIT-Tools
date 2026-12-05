@@ -37,6 +37,8 @@ for the teacher API may be considered in the future.
 - [Quick start](#quick-start)
 - [Authentication and saved sessions](#authentication-and-saved-sessions)
 - [Diary, homework, and marks](#diary-homework-and-marks)
+- [Caching, changes, and statistics](#caching-changes-and-statistics)
+- [Async applications](#async-applications)
 - [Excel reports](#excel-reports)
 - [Teachers and classmates](#teachers-and-classmates)
 - [User profiles](#user-profiles)
@@ -209,7 +211,7 @@ without attachments. `get_marks()` returns **lessons containing mark records**,
 including attendance-only records. `mark.point` remains a string such as `"10"`
 or `""`; `mark.absence` remains the API code, including zero.
 
-Every client helper fetches data. To reuse a fetched day without another request,
+Diary helpers reuse cached responses for 60 seconds by default. To filter an already fetched day,
 call `day.get_lessons()`, `day.get_homework()`, or `day.get_marks()` instead.
 
 ### A period
@@ -230,6 +232,61 @@ duplicate API mark IDs are removed, while records without IDs are preserved.
 For the original response, call `get_diary(datetime.date(...))`. `get_days()`
 returns every day from a single response; neither method assumes a fixed week
 length. Modeled days, lessons, and marks expose `.raw` for additional API fields.
+
+## Caching, changes, and statistics
+
+Diary responses are cached **in memory**, per user, school, and date, for
+60 seconds. Returned data is copied so local edits cannot corrupt the cache.
+Set `cache_ttl=0` on `NITClient.connect()` or the constructor to disable caching.
+Errors are never cached; reauthentication clears cached responses.
+
+```python
+day = client.get_day("2026-11-30")
+fresh_day = client.get_day("2026-11-30", refresh=True)
+client.clear_cache()
+
+# First call establishes a baseline; subsequent calls return differences.
+client.get_changes("2026-11-30")
+for change in client.get_changes("2026-11-30"):
+    print(change.subject, change.kind, change.action, change.before, change.after)
+
+for stats in client.get_statistics("2026-11-01", "2026-11-30"):
+    print(stats.subject, stats.count, stats.average, stats.change)
+```
+
+`get_changes()` always refreshes. It reports added, updated, and removed
+homework, mark records, and attachments. Renewed signed attachment URLs are
+ignored. Failed requests and omitted dates preserve the previous baseline.
+Snapshots last only for this client instance; they are not saved to disk.
+Lessons are matched by number and subject; moving a lesson appears as removals
+and additions. Marks without IDs are matched by their position.
+
+Statistics include grade count, numeric count, average, minimum, maximum, and
+averages for the two calendar halves of the requested period. `change` is the
+second-half average minus the first-half average, or `None` when either half
+has no numeric grades. Attendance-only records are excluded; text grades count
+but do not affect averages. These are unweighted descriptive statistics.
+
+## Async applications
+
+```python
+from nit_tools import AsyncNITClient
+
+async def read_diary(email, password):
+    async with await AsyncNITClient.connect(email=email, password=password) as client:
+        day = await client.get_day("2026-11-30")
+        teachers = await client.my_class().get_teachers()
+        return day, teachers
+```
+
+Client methods are awaited, including exports, downloads, statistics, and change
+tracking. `my_class()` returns a proxy immediately; await its methods.
+`from_auth()` and the token constructor also work without awaiting creation.
+Each client uses one worker thread and serializes calls, including requests
+whose caller was cancelled. Cancellation does not interrupt an in-flight HTTP
+request or browser login. Use an async context manager or `await client.aclose()`
+to wait for pending work and release the worker. This is a threaded async
+adapter around the Requests client, not a separate HTTP transport.
 
 ## Excel reports
 
@@ -440,9 +497,8 @@ Avoid sharing `.raw` contents or generated reports in public diagnostics.
   They do not certify live service availability, pagination behavior, or all
   account configurations. Period results reflect records returned by the diary;
   they are not a completeness guarantee for every official journal column.
-- **Execution:** the client is synchronous. Call it from an appropriate worker
-  when integrating with an async server; Playwright's synchronous login cannot
-  run inside an active asyncio event loop on the same thread.
+- **Execution:** `NITClient` is synchronous. Use `AsyncNITClient` in an async
+  application; it moves blocking operations and browser login into a worker.
 
 ## Development
 

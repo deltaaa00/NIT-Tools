@@ -17,6 +17,31 @@ from pathlib import Path
 from nit_tools import AuthResult, NITClient, Teacher, login
 
 
+def inspect_diary(client: NITClient, day: date | str) -> None:
+    """Read a cached day, establish a baseline, and poll for later changes."""
+    print(client.get_day(day))
+    client.get_changes(day)
+    # Call again later in your application's polling schedule.
+    for change in client.get_changes(day):
+        print(change.subject, change.kind, change.action)
+
+
+def grade_statistics(client: NITClient, start: date | str, end: date | str) -> None:
+    """Print descriptive grade statistics for an inclusive period."""
+    for stats in client.get_statistics(start, end):
+        print(stats.subject, stats.count, stats.average, stats.change)
+
+
+async def async_diary(day: date | str):
+    """Read a diary without blocking the application's event loop."""
+    from nit_tools import AsyncNITClient
+
+    async with await AsyncNITClient.connect(
+        email=os.environ.get("NIT_EMAIL"), password=os.environ.get("NIT_PASSWORD"),
+    ) as client:
+        return await client.get_day(day)
+
+
 def diary_with_token(day: date) -> dict:
     """Fetch the diary using an existing access token."""
     client = NITClient(

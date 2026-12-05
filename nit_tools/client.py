@@ -2,6 +2,8 @@
 
 import logging
 import time
+from copy import deepcopy
+from math import isfinite
 from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
@@ -15,6 +17,7 @@ from .user import UserProfile
 
 if TYPE_CHECKING:
     from .my_class import MyClass
+    from .insights import DiaryChange, GradeStatistics
 
 
 logger = logging.getLogger(__name__)
@@ -33,9 +36,15 @@ class NITClient:
         headers: dict[str, str] | None = None,
         cookies: list[dict] | None = None,
         class_id: str | None = None,
+        cache_ttl: float = 60,
     ):
         if not token.strip() or not str(school_id).strip() or not user_id.strip():
             raise ValueError("token, school_id and user_id must be non-empty")
+        if not isfinite(cache_ttl) or cache_ttl < 0:
+            raise ValueError("cache_ttl must be finite and non-negative")
+        self.cache_ttl = cache_ttl
+        self._diary_cache = {}
+        self._snapshots = {}
         self._token = token
         self.school_id = str(school_id)
         self.user_id = user_id
@@ -72,6 +81,7 @@ class NITClient:
         force: bool = False, require_class_id: bool = False,
         credential_provider: Callable[[], tuple[str, str]] | None = None,
         timeout: float = 30, locale: str = 'uk', login_options: dict | None = None,
+        cache_ttl: float = 60,
     ) -> "NITClient":
         """Load a saved session or log in, and refresh it once on HTTP 401.
 
@@ -92,7 +102,7 @@ class NITClient:
             )
 
         auth = authenticate(force)
-        return cls.from_auth(auth, reauthenticate=lambda: authenticate(True), timeout=timeout, locale=locale)
+        return cls.from_auth(auth, reauthenticate=lambda: authenticate(True), timeout=timeout, locale=locale, cache_ttl=cache_ttl)
 
     def download_attachment(
         self, attachment: Attachment, folder: str | Path = 'homework', *, overwrite: bool = False,
@@ -135,14 +145,15 @@ class NITClient:
                 seen.add(identity)
         return downloaded
 
-    def get_days(self, day: date | str) -> list[DiaryDay]:
+    def get_days(self, day: date | str, *, refresh: bool = False) -> list[DiaryDay]:
         """Return all days provided by the API for the requested date."""
-        return [DiaryDay.from_dict(item) for item in self.get_diary(parse_date(day))["data"]]
+        payload = self.get_diary(parse_date(day), refresh=True) if refresh else self.get_diary(parse_date(day))
+        return [DiaryDay.from_dict(item) for item in payload["data"]]
 
-    def get_day(self, day: date | str) -> DiaryDay | None:
+    def get_day(self, day: date | str, *, refresh: bool = False) -> DiaryDay | None:
         """Return exactly the requested day, or None if the API omits it."""
         target = parse_date(day)
-        return next((item for item in self.get_days(target) if item.date == target), None)
+        return next((item for item in self.get_days(target, refresh=refresh) if item.date == target), None)
 
     def get_lessons(self, day: date | str, subject: str | None = None) -> list[Lesson]:
         """Return a day's lessons, optionally filtered by subject."""
@@ -175,13 +186,15 @@ class NITClient:
         requested = False
         while True:
             if current not in days:
-                if requested:
+                cached = self._diary_cache.get((self.school_id, self.user_id, current))
+                needs_request = not cached or time.monotonic() - cached[0] >= self.cache_ttl
+                if requested and needs_request:
                     logger.info("Pausing %.2f seconds before the next report request", request_delay)
                     time.sleep(request_delay)
                 for item in self.get_days(current):
                     if start <= item.date <= end:
                         days[item.date] = item
-                requested = True
+                requested = requested or needs_request
             if current == end:
                 break
             current += timedelta(days=1)
@@ -227,17 +240,69 @@ class NITClient:
         records = self.get_marks_between(start, end, subject, request_delay=request_delay)
         return write_marks_report(records, start, end, target, report_type=report_type)
 
-    def get_diary(self, day: date) -> dict:
+    def get_diary(self, day: date | str, *, refresh: bool = False) -> dict:
         """Return the full diary response for a date, including data and total.
 
         NIT returned multiple days for the observed request. No assumption is
         made that the response contains only the requested date.
         """
+        day = parse_date(day)
+        key = (self.school_id, self.user_id, day)
+        cached = self._diary_cache.get(key)
+        if not refresh and cached and time.monotonic() - cached[0] < self.cache_ttl:
+            return deepcopy(cached[1])
         # Use English names explicitly so the process locale cannot change them.
         weekdays = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
         months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
         value = f"{weekdays[day.weekday()]} {months[day.month - 1]} {day.day:02d} {day.year}"
-        return self._get("/dashboard/diary", params={"date": value}, alias="user-diary")
+        payload = self._get("/dashboard/diary", params={"date": value}, alias="user-diary")
+        # Parse before caching: malformed data must never replace a valid entry.
+        try:
+            days = [DiaryDay.from_dict(item) for item in payload["data"]]
+        except (KeyError, TypeError, ValueError):
+            return payload
+        if self.cache_ttl:
+            stamp = time.monotonic()
+            self._diary_cache = {k: v for k, v in self._diary_cache.items() if stamp - v[0] < self.cache_ttl}
+            for item in days:
+                item_key = (self.school_id, self.user_id, item.date)
+                self._diary_cache[item_key] = (stamp, deepcopy(payload))
+            self._diary_cache[(self.school_id, self.user_id, day)] = (stamp, deepcopy(payload))
+        return payload
+
+    def clear_cache(self) -> None:
+        """Discard cached diary responses without resetting change snapshots."""
+        self._diary_cache.clear()
+
+    def get_changes(self, day: date | str) -> list["DiaryChange"]:
+        """Refresh one day and compare it with the previous successful snapshot.
+
+        The first call establishes a baseline and returns an empty list.
+        Omitted days leave the baseline unchanged to avoid false removals.
+        """
+        from .insights import compare, snapshot
+
+        target = parse_date(day)
+        current = self.get_day(target, refresh=True)
+        if current is None:
+            return []
+        key = (self.school_id, self.user_id, target)
+        latest = snapshot(current)
+        previous = self._snapshots.get(key)
+        changes = [] if previous is None else compare(target, previous, latest)
+        self._snapshots[key] = latest
+        return changes
+
+    def get_statistics(
+        self, start: date | str, end: date | str, subject: str | None = None,
+        *, request_delay: float = 0.5,
+    ) -> list["GradeStatistics"]:
+        """Return per-subject grade counts, numeric statistics, and half-period change."""
+        from .insights import grade_statistics
+
+        start, end = parse_date(start), parse_date(end)
+        records = self.get_marks_between(start, end, subject, request_delay=request_delay)
+        return grade_statistics(records, start, end)
 
     def my_class(self, class_id: str | None = None) -> "MyClass":
         """Bind the class submodule to this client's authenticated session."""
@@ -308,6 +373,7 @@ class NITClient:
                 if response.status_code == 401 and attempt == 0 and self._reauthenticate:
                     logger.info("Access token rejected; reauthenticating")
                     auth = self._reauthenticate()
+                    self.clear_cache()
                     self._token = auth.token
                     self.school_id = str(auth.school_id)
                     self.user_id = auth.user_id
