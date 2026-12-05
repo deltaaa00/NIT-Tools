@@ -1,0 +1,21 @@
+# Changelog
+
+Changes that affect library users are recorded here.
+
+## Unreleased
+
+## 0.1.0
+
+Initial student API client:
+
+- Browser login, saved authentication, automatic class discovery, and one retry after HTTP 401.
+- `NITClient.connect()` with reusable token, headers, cookies, and session metadata.
+- Typed diary days, lessons, homework attachments, marks, and period queries.
+- Class teachers, classmates, user profiles, and related people.
+- Summary and detailed Excel grade reports and teacher, student, and user exports.
+- Streamed homework attachment downloads with safe filenames and atomic saves.
+- Typed HTTP, network, and JSON response exceptions.
+- Synthetic tests that run without a NIT account or browser download.
+
+This is an initial release of an unofficial, reverse-engineered API client.
+Teacher account workflows are not implemented.

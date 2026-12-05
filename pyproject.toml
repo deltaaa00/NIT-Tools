@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nit-tools"
+version = "0.1.0"
+description = "Python client for the NIT school diary"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{name = "deltaaa00"}]
+requires-python = ">=3.10"
+keywords = ["nit", "school", "diary", "education", "excel"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Education",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "requests>=2.31",
+    "playwright>=1.40",
+    "XlsxWriter>=3.2",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["build>=1.2", "twine>=6", "ruff>=0.9"]
+
+[project.urls]
+Repository = "https://github.com/deltaaa00/NIT-Tools"
+Documentation = "https://github.com/deltaaa00/NIT-Tools/blob/main/README.md"
+Issues = "https://github.com/deltaaa00/NIT-Tools/issues"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["nit_tools*"]
+
+[tool.ruff]
+target-version = "py310"
+extend-exclude = ["build", "dist", "reports", "homework"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]

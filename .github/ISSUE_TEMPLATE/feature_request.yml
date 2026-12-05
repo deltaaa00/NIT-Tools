@@ -1,0 +1,17 @@
+name: Feature request
+description: Propose a focused addition to the student API client.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and proposed behavior
+      description: Explain what you need to do and what the Python API should return.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example usage or synthetic API shape
+      description: Do not include actual account data, tokens, or signed URLs.
+      render: python

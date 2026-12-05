@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a reproducible library issue using redacted or synthetic data.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: Never include passwords, session files, JWTs, signed URLs, or real student/teacher data. Use the private reporting process in SECURITY.md for vulnerabilities.
+  - type: input
+    id: versions
+    attributes:
+      label: Environment
+      description: Library, Python, and operating system versions.
+      placeholder: "nit-tools 0.1.0, Python 3.12, macOS"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Small Python example and synthetic response shape, with secrets removed.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics
+      description: Exception type, HTTP status, and request reference if available. No credentials or full response bodies.
+      render: text
