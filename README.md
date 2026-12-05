@@ -6,6 +6,7 @@
 
 # nit-tools
 
+[![PyPI](https://img.shields.io/pypi/v/nit-tools)](https://pypi.org/project/nit-tools/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](#installation)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-52796F)](https://github.com/deltaaa00/NIT-Tools/blob/main/LICENSE)
 [![API: student only](https://img.shields.io/badge/API-student%20only-D28B26)](https://github.com/deltaaa00/NIT-Tools/blob/main/docs/api.md)
@@ -13,7 +14,9 @@
 
 An unofficial Python client for the **student-facing NIT electronic diary**.
 Read lessons, homework, marks, classmates, teachers, and profiles; download
-homework attachments; and create Excel reports.
+homework attachments; and create Excel reports. Use `NITClient` in synchronous
+scripts or `AsyncNITClient` in bots and async applications. Both support diary
+caching, change tracking, and grade statistics.
 
 **Independent project:** nit-tools is not affiliated with, endorsed by, or
 maintained by NIT or the operators of nit.school. The official service is
@@ -30,6 +33,19 @@ or applicable law.
 
 **Student API only.** Teacher account workflows are not implemented. Support
 for the teacher API may be considered in the future.
+
+## Features
+
+| Task | API |
+| --- | --- |
+| Read a typed diary day, homework, and marks | `get_day()`, `get_homework()`, `get_marks()` |
+| Reuse diary responses or fetch fresh data | `cache_ttl`, `get_day(..., refresh=True)`, `clear_cache()` |
+| Detect homework, grade, and attachment changes | `get_changes()` |
+| Calculate per-subject grade statistics | `get_statistics()` |
+| Export grade journals and people to Excel | `export_marks()`, `export_user()`, class export methods |
+| Read teachers and classmates | `my_class().get_teachers()`, `my_class().get_students()` |
+| Download homework files | `download_homework()` |
+| Use the library without blocking an async application | `AsyncNITClient` |
 
 ## Contents
 
@@ -60,6 +76,17 @@ Requires **Python 3.10+**. Install from PyPI:
 pip install nit-tools
 python -m playwright install chromium
 ```
+
+Upgrade an existing installation:
+
+```sh
+pip install --upgrade nit-tools
+```
+
+Version **0.2.0** adds caching, change tracking, grade statistics, and the async
+client. Existing synchronous methods remain available. Diary reads now reuse
+responses for 60 seconds by default; use `refresh=True` for an immediate update,
+or `cache_ttl=0` to preserve request-on-every-read behavior.
 
 Alternatively, install from a checkout or downloaded copy of this repository:
 
@@ -247,6 +274,7 @@ client.clear_cache()
 
 # First call establishes a baseline; subsequent calls return differences.
 client.get_changes("2026-11-30")
+# Poll again later, for example from your application's scheduler.
 for change in client.get_changes("2026-11-30"):
     print(change.subject, change.kind, change.action, change.before, change.after)
 
@@ -273,7 +301,9 @@ but do not affect averages. These are unweighted descriptive statistics.
 from nit_tools import AsyncNITClient
 
 async def read_diary(email, password):
-    async with await AsyncNITClient.connect(email=email, password=password) as client:
+    async with await AsyncNITClient.connect(
+        email=email, password=password, require_class_id=True,
+    ) as client:
         day = await client.get_day("2026-11-30")
         teachers = await client.my_class().get_teachers()
         return day, teachers

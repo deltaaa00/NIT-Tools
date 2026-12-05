@@ -2,9 +2,10 @@
 
 Changes that affect library users are recorded here.
 
-## Unreleased
+## 0.2.0 — 2026-12-05
 
-- Add configurable in-memory diary caching and explicit refresh.
+- Add configurable in-memory diary caching and explicit refresh. Diary reads now
+  reuse responses for 60 seconds by default; set `cache_ttl=0` to disable caching.
 - Add snapshot-based homework, mark, and attachment change tracking.
 - Add per-subject grade statistics and half-period comparisons.
 - Add AsyncNITClient with serialized worker execution and async class access.
