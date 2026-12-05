@@ -52,7 +52,14 @@ and GitHub release checks.
 
 ## Installation
 
-Requires **Python 3.10+**. From a checkout or downloaded copy of this repository:
+Requires **Python 3.10+**. Install from PyPI:
+
+```sh
+pip install nit-tools
+python -m playwright install chromium
+```
+
+Alternatively, install from a checkout or downloaded copy of this repository:
 
 ```sh
 python -m venv .venv
@@ -68,8 +75,7 @@ library locally.
 Playwright authentication is always included. Installing the Python package
 does not install its Chromium browser; the separate Playwright command above
 is required for fresh login. Reading an existing saved session does not launch
-a browser. This documentation does not assume that a public PyPI package has
-already been published.
+a browser.
 
 ## Quick start
 
