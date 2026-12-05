@@ -71,7 +71,8 @@ install the wheel into it, and run from that temporary directory:
 from nit_tools import NITClient, AuthenticationError, UserProfile
 ```
 
-CI performs a wheel import outside the repository. Installing the wheel normally
+The simplified CI runs unit tests on Ubuntu with Python 3.12. Perform the
+wheel-import check locally before releasing. Installing the wheel normally
 installs runtime dependencies, including Playwright. Chromium remains a separate
 installation needed only for login.
 

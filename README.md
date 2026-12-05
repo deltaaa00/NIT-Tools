@@ -450,8 +450,8 @@ python scripts/check_distribution.py dist
 ```
 
 Unit tests need no NIT account or downloaded browser. GitHub Actions is configured
-for tests across Python versions and operating systems, plus package metadata,
-archive-content checks, and a wheel-import smoke test. See
+for one test job on Ubuntu with Python 3.12. Packaging and metadata checks
+remain available as local release commands. See
 [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md),
 [SECURITY.md](SECURITY.md), and the [release checklist](docs/releasing.md).
 

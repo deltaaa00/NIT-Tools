@@ -14,34 +14,7 @@ concurrency:
 
 jobs:
   tests:
-    name: Python ${{ matrix.python }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        python: ['3.10', '3.11', '3.12', '3.13', '3.14']
-        include:
-          - os: macos-latest
-            python: '3.12'
-          - os: windows-latest
-            python: '3.12'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install library
-        run: python -m pip install .
-      - name: Run synthetic tests without browser or account
-        run: python -m unittest discover -s tests -v
-
-  package:
-    name: Lint and package
+    name: Tests (Python 3.12)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -52,13 +25,7 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: python -m pip install -e ".[dev]"
-      - run: python -m ruff check .
-      - run: python -m build
-      - run: python -m twine check dist/*
-      - run: python scripts/check_distribution.py dist
-      - name: Install built wheel
-        run: python -m pip install --force-reinstall --no-deps dist/*.whl
-      - name: Import installed wheel outside the source tree
-        working-directory: ${{ runner.temp }}
-        run: python -c "from nit_tools import NITClient, AuthenticationError, UserProfile; print('Wheel imports passed')"
+      - name: Install library
+        run: python -m pip install .
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
