@@ -46,13 +46,16 @@ class ErrorTests(unittest.TestCase):
         self.assertEqual(caught.exception.retry_after, 15)
         self.assertEqual(get.call_count, 1)
 
+    @patch('nit_tools.client.time.sleep')
     @patch('nit_tools.client.requests.get')
-    def test_network_error_does_not_expose_request_details(self, get):
+    def test_network_error_does_not_expose_request_details(self, get, sleep):
         get.side_effect = requests.ConnectionError('private request detail')
         with self.assertRaises(NetworkError) as caught:
             NITClient('token', 75, 'student').get_diary(date.today())
         self.assertNotIn('private', str(caught.exception))
         self.assertTrue(caught.exception.__suppress_context__)
+        self.assertEqual(get.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
 
     @patch('nit_tools.client.requests.get')
     def test_invalid_json_has_a_clear_error(self, get):
@@ -60,3 +63,15 @@ class ErrorTests(unittest.TestCase):
         get.return_value.json.side_effect = ValueError('private response body')
         with self.assertRaises(InvalidResponseError):
             NITClient('token', 75, 'student').get_diary(date.today())
+
+    @patch('nit_tools.client.time.sleep')
+    @patch('nit_tools.client.requests.get')
+    def test_transient_network_failure_retries_the_same_request(self, get, sleep):
+        success = response(200)
+        success.json.return_value = {'data': []}
+        get.side_effect = [requests.Timeout('private'), requests.ConnectionError('private'), success]
+        result = NITClient('token', 75, 'student').get_diary(date.today())
+        self.assertEqual(result, {'data': []})
+        self.assertEqual(get.call_count, 3)
+        self.assertEqual(get.call_args_list[0], get.call_args_list[2])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])

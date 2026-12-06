@@ -1,9 +1,17 @@
+import logging
 import os
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from nit_tools import NITClient
+
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
 
 
 BASE_DIR = Path(__file__).parent
@@ -13,17 +21,25 @@ client = NITClient.connect(
     email=os.getenv("EMAIL"),
     password=os.getenv("PASSWORD"),
     auth_file=BASE_DIR / ".nit-auth.json",
-    headless=False,
+    headless=True,
     require_class_id=True,
+    cache_ttl=86400,
 )
 
-teachers_report = client.my_class().export_teachers(BASE_DIR / "reports" / "teachers.xlsx")
-marks_report = client.export_marks(
-    "2026-11-01",
-    "2026-11-30",
-    BASE_DIR / "reports" / "november_2026.xlsx",
-    report_type="detailed",
-)
+group = client.my_class()
+reports = BASE_DIR / "reports"
 
-print(f"Teachers report: {teachers_report}")
-print(f"Marks report: {marks_report}")
+print(group.export_teachers(reports / "teachers.xlsx", style="simple"))
+print(group.export_students(reports / "students.xlsx", style="simple"))
+print(client.export_user(reports / "user.xlsx", style="simple"))
+today = date.today()
+start = date(today.year if today.month >= 9 else today.year - 1, 9, 1)
+
+
+print(client.export_marks(
+    start,
+    today,
+    reports / "marks.xlsx",
+    style="simple",
+    report_type="combo",
+))

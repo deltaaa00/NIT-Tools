@@ -385,3 +385,56 @@ subsequent calls remain queued behind that work. `async with client` and
 `await client.aclose()` wait for queued work and close the worker. Calls after
 closure raise `RuntimeError`. This adapter uses Requests and the existing sync
 Playwright implementation in a worker; it adds no HTTP dependency.
+
+### Excel report styles
+
+All Excel exports accept `style="styled"` (the existing default) or
+`style="simple"`. This applies to `client.export_marks`, `client.export_user`,
+`client.my_class().export_students` and `client.my_class().export_teachers`, as well
+as the corresponding functions in `nit_tools.reports`.
+
+`simple` keeps the native Excel grid visible and writes plain headers and data
+starting at A1, without fills, borders, merged titles, filters or frozen panes.
+Contact and profile reports retain their data columns. Marks use a single sheet
+with subjects in rows and every date in the requested period in columns (`dd.mm`),
+for `report_type="detailed"`. With `report_type="summary"`, the workbook contains
+plain `Summary` and `Grades` sheets with counts, averages, minima and maxima. Multiple marks on one day are separated by commas;
+single numeric marks are stored as Excel numbers. Multiple marks in a cell
+remain text and are ignored by ordinary `AVERAGE`/`SUM` formulas. Days without marks remain blank. An empty marks report contains only headers.
+
+```python
+client.export_marks("2026-11-11", "2026-11-12", style="simple")
+client.my_class().export_students(style="simple")
+client.my_class().export_teachers(style="simple")
+client.export_user(style="simple")
+```
+
+API GET requests retry connection failures and timeouts up to twice, waiting
+1 and 2 seconds. Persistent failures raise `NetworkError`; exports do not save
+partial reports. HTTP errors are not retried by this network policy.
+
+### Persistent diary cache and combined reports
+
+`NITClient.connect()` saves diary responses in `.nit-cache/` relative to the
+current working directory. Set `cache_dir=None` to disable disk storage, or
+supply another directory. Direct `NITClient(...)` construction uses memory only
+unless `cache_dir` is supplied. Disk entries share `cache_ttl` (60 seconds by
+default) with the memory cache. For reuse across script runs, choose a longer TTL:
+
+```python
+client = NITClient.connect(cache_dir=".nit-cache", cache_ttl=86400)
+client.export_marks("2026-09-01", "2026-12-06", "reports/marks.xlsx",
+                    report_type="combo", style="simple")
+```
+
+Entries are separated by school, user and locale. Expired or corrupt entries
+are fetched again; `refresh=True` bypasses both caches. `clear_cache()` clears
+memory and the current identity's disk entries. Cached data can remain stale
+until its TTL expires. The directory contains private diary data, uses atomic
+file replacement, and is excluded from Git and release archives. Cache write
+failures do not prevent API reads.
+
+`report_type="combo"` creates a journal (`Marks` for simple, `Detailed` for styled),
+`Summary`, and source `Grades` sheets in one workbook. Grades are fetched only
+once. Multiple grades on one date stay in the same journal cell; summary
+calculations use individual source grades and include all numeric marks.

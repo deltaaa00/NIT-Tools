@@ -8,7 +8,7 @@ import tarfile
 import zipfile
 
 
-FORBIDDEN_DIRECTORIES = {'.git', '.venv', 'venv', '__pycache__', 'reports', 'homework', '.aws', '.codex', '.agents', 'build', 'dist'}
+FORBIDDEN_DIRECTORIES = {'.nit-cache', '.git', '.venv', 'venv', '__pycache__', 'reports', 'homework', '.aws', '.codex', '.agents', 'build', 'dist'}
 TOKEN = re.compile(rb'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}')
 SIGNED_URL = re.compile(rb'X-Amz-Signature=[0-9a-fA-F]{32,}')
 

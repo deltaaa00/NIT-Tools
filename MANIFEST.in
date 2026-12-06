@@ -14,3 +14,5 @@ prune reports
 prune homework
 global-exclude __pycache__ *.py[cod] .DS_Store .env* .nit-auth*.json *.xlsx *.log
 include .env.example
+
+prune .nit-cache

@@ -177,7 +177,7 @@ class MyClass:
         return next((student for student in self.get_students() if student.id == student_id), None)
 
     def export_students(
-        self, path: str | Path | None = None, *, students: list[Student] | None = None,
+        self, path: str | Path | None = None, *, students: list[Student] | None = None, style: str = 'styled',
     ) -> Path:
         """Save a class contact sheet, optionally reusing fetched classmates."""
         from .reports import write_students_report
@@ -187,7 +187,7 @@ class MyClass:
             raise ValueError('Report path must have an .xlsx extension')
         if students is None:
             students = self.get_students()
-        return write_students_report(students, self.class_id, target)
+        return write_students_report(students, self.class_id, target, style=style)
 
     def get_class_teachers(self) -> list[Teacher]:
         """Return candidates whose teacherClasses includes this class ID."""
@@ -196,7 +196,7 @@ class MyClass:
 
     def export_teachers(
         self, path: str | Path | None = None, *, teachers: list[Teacher] | None = None,
-        subject: str | None = None,
+        subject: str | None = None, style: str = 'styled',
     ) -> Path:
         """Export teachers to Excel, optionally reusing a previously fetched list."""
         from .reports import write_teachers_report
@@ -210,7 +210,7 @@ class MyClass:
             query = subject.strip().casefold()
             teachers = [teacher for teacher in teachers
                         if any(name.strip().casefold() == query for name in teacher.subjects)]
-        return write_teachers_report(teachers, self.class_id, target)
+        return write_teachers_report(teachers, self.class_id, target, style=style)
 
     def get_class_teacher(self) -> Teacher | None:
         """Return one class-teacher candidate, None, or raise if ambiguous."""

@@ -61,3 +61,6 @@ blob-report/
 # Generated reports containing student data
 reports/
 homework/
+
+# Local diary data
+.nit-cache/

@@ -54,6 +54,96 @@ class ReportTests(unittest.TestCase):
     def record(self, point, subject='Algebra', **raw):
         return MarkRecord(date(2026, 11, 11), subject, 1, Mark.from_dict({'point': point, **raw}))
 
+    def test_simple_grid_contains_only_headers_and_marks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = write_marks_report(
+                [self.record('10'), self.record('12'), self.record('=literal', subject='Geometry')],
+                date(2026, 11, 11), date(2026, 11, 12), Path(folder) / 'simple.xlsx',
+                style='simple', report_type='detailed')
+            with ZipFile(path) as book:
+                sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+                strings = ET.fromstring(book.read('xl/sharedStrings.xml'))
+                texts = [''.join(item.itertext()) for item in strings.findall('s:si', NS)]
+                cells = {cell.attrib['r']: cell for cell in sheet.findall('.//s:c', NS)}
+                def value(ref):
+                    return texts[int(cells[ref].find('s:v', NS).text)]
+                self.assertEqual(value('A1'), 'Subject')
+                self.assertEqual(value('B1'), '11.11')
+                self.assertEqual(value('C1'), '12.11')
+                self.assertEqual(value('B2'), '10, 12')
+                self.assertEqual(value('B3'), '=literal')
+                self.assertIsNone(sheet.find('s:autoFilter', NS))
+                self.assertIsNone(sheet.find('s:mergeCells', NS))
+                self.assertNotEqual(sheet.find('.//s:sheetView', NS).get('showGridLines'), '0')
+                self.assertTrue(all(cell.find('s:f', NS) is None and 's' not in cell.attrib
+                                    for cell in cells.values()))
+                workbook = ET.fromstring(book.read('xl/workbook.xml'))
+                self.assertEqual(len(workbook.findall('s:sheets/s:sheet', NS)), 1)
+
+    def test_combo_contains_journal_summary_and_source_in_both_styles(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for style, expected in (('simple', ['Marks', 'Summary', 'Grades']),
+                                    ('styled', ['Detailed', 'Summary', 'Grades'])):
+                with self.subTest(style=style):
+                    path = write_marks_report([self.record('10'), self.record('12')],
+                                              date(2026, 11, 11), date(2026, 11, 12),
+                                              Path(folder) / 'combo.xlsx',
+                                              style=style, report_type='combo')
+                    with ZipFile(path) as book:
+                        workbook = ET.fromstring(book.read('xl/workbook.xml'))
+                        self.assertEqual([item.get('name') for item in workbook.findall('s:sheets/s:sheet', NS)], expected)
+                        summary = ET.fromstring(book.read('xl/worksheets/sheet2.xml'))
+                        cells = {cell.get('r'): cell for cell in summary.findall('.//s:c', NS)}
+                        ref = 'D2' if style == 'simple' else 'E8'
+                        self.assertEqual(float(cells[ref].find('s:v', NS).text), 11)
+
+    def test_simple_summary_has_cached_statistics_and_source_grades(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = write_marks_report(
+                [self.record('10'), self.record('12'), self.record('A', subject='Text')],
+                date(2026, 11, 11), date(2026, 11, 12), Path(folder) / 'summary.xlsx',
+                style='simple', report_type='summary')
+            with ZipFile(path) as book:
+                workbook = ET.fromstring(book.read('xl/workbook.xml'))
+                self.assertEqual([item.get('name') for item in workbook.findall('s:sheets/s:sheet', NS)],
+                                 ['Summary', 'Grades'])
+                sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+                cells = {cell.get('r'): cell for cell in sheet.findall('.//s:c', NS)}
+                self.assertEqual(cells['D2'].find('s:v', NS).text, '11.0')
+                self.assertIn('Grades!E2:E3', cells['D2'].find('s:f', NS).text)
+                self.assertEqual(cells['C3'].find('s:v', NS).text, '0')
+                self.assertNotEqual(sheet.find('.//s:sheetView', NS).get('showGridLines'), '0')
+                self.assertIsNone(sheet.find('s:mergeCells', NS))
+
+    def test_single_numeric_marks_are_numbers_in_all_report_styles(self):
+        records = [self.record('10'), self.record('0', subject='Zero'),
+                   self.record('10,5', subject='Decimal'),
+                   self.record('A', subject='Letter'),
+                   self.record('11', subject='Multiple'), self.record('12', subject='Multiple')]
+        with tempfile.TemporaryDirectory() as folder:
+            for style, report_type, sheet_name, numeric_ref in (
+                ('simple', 'detailed', 'sheet1.xml', 'B2'),
+                ('styled', 'detailed', 'sheet1.xml', 'B2'),
+                ('styled', 'summary', 'sheet2.xml', 'E8'),
+            ):
+                with self.subTest(style=style, report_type=report_type):
+                    path = write_marks_report(records, date(2026, 11, 11), date(2026, 11, 11),
+                                              Path(folder) / 'numeric.xlsx',
+                                              style=style, report_type=report_type)
+                    with ZipFile(path) as book:
+                        sheet = ET.fromstring(book.read('xl/worksheets/' + sheet_name))
+                        cells = {cell.get('r'): cell for cell in sheet.findall('.//s:c', NS)}
+                        cell = cells[numeric_ref]
+                        self.assertNotEqual(cell.get('t'), 's')
+                        self.assertEqual(float(cell.find('s:v', NS).text), 10)
+                        if report_type == 'detailed' or style == 'simple':
+                            strings = ET.fromstring(book.read('xl/sharedStrings.xml'))
+                            texts = [''.join(item.itertext()) for item in strings]
+                            # Sorted rows: Algebra, Decimal, Letter, Multiple, Zero.
+                            self.assertEqual(float(cells['B3'].find('s:v', NS).text), 10.5)
+                            self.assertEqual(float(cells['B6'].find('s:v', NS).text), 0)
+                            self.assertEqual(texts[int(cells['B5'].find('s:v', NS).text)], '11, 12')
+
     def test_detailed_journal_dates_marks_and_borders(self):
         with tempfile.TemporaryDirectory() as folder:
             path = write_marks_report([self.record('10'), self.record('12')], date(2026, 11, 10), date(2026, 11, 12), Path(folder) / 'journal.xlsx', report_type='detailed')

@@ -18,6 +18,75 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _validate_style(style: str) -> None:
+    if style not in {'styled', 'simple'}:
+        raise ValueError('style must be styled or simple')
+
+
+def _simple_table(book, name, headers, rows):
+    """Write only headers and values, keeping Excel's native grid visible."""
+    sheet = book.add_worksheet(name)
+    sheet.hide_gridlines(0)
+    sheet.write_row(0, 0, headers)
+    for row, values in enumerate(rows, 1):
+        for col, value in enumerate(values):
+            if value is None or value == '':
+                continue
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                sheet.write_number(row, col, value)
+            else:
+                sheet.write_string(row, col, str(value))
+    for col in range(len(headers)):
+        width = max([len(str(headers[col])),
+                     *(len(str(row[col] or '')) for row in rows)])
+        sheet.set_column(col, col, min(60, max(10, width + 1)))
+    return sheet
+
+
+def _write_simple_marks(book, grades, start, end):
+    days = (end - start).days + 1
+    grouped = defaultdict(lambda: defaultdict(list))
+    for record in grades:
+        grouped[record.subject][record.date].append(record)
+    rows = [[subject, *[_day_value(marks.get(start + timedelta(days=i), []))
+                       for i in range(days)]] for subject, marks in grouped.items()]
+    _simple_table(book, 'Marks',
+                  ['Subject', *[(start + timedelta(days=i)).strftime('%d.%m')
+                                for i in range(days)]], rows)
+
+
+def _write_simple_summary(book, grades):
+    summary = _simple_table(book, 'Summary',
+                            ['Subject', 'All marks', 'Numeric marks', 'Average', 'Minimum', 'Maximum'], [])
+    rows = []
+    grouped = defaultdict(list)
+    for row, record in enumerate(grades, 2):
+        numeric = _numeric_point(record)
+        grouped[record.subject].append((row, numeric))
+        rows.append([record.date.isoformat(), record.subject, record.lesson_number,
+                     numeric if numeric is not None else _display_value(record), numeric,
+                     *['' if record.mark.raw.get(key) is None else str(record.mark.raw[key])
+                       for key in ('journalDayColumnName', 'notes', 'id')]])
+    _simple_table(book, 'Grades',
+                  ['Date', 'Subject', 'Lesson', 'Mark', 'Numeric point', 'Assessment', 'Notes', 'Mark ID'], rows)
+    summary.set_column(0, 0, 38)
+    summary.set_column(1, 5, 16)
+    for row, (subject, items) in enumerate(grouped.items(), 1):
+        values = [value for _, value in items if value is not None]
+        first, last = items[0][0], items[-1][0]
+        points = f'Grades!E{first}:E{last}'
+        summary.write_string(row, 0, subject)
+        summary.write_formula(row, 1, f'=COUNTA(Grades!D{first}:D{last})', None, len(items))
+        summary.write_formula(row, 2, f'=COUNT({points})', None, len(values))
+        for col, function, cached in (
+            (3, 'AVERAGE', sum(values) / len(values) if values else ''),
+            (4, 'MIN', min(values) if values else ''),
+            (5, 'MAX', max(values) if values else ''),
+        ):
+            summary.write_formula(row, col, f'=IF(C{row + 1}=0,"",{function}({points}))', None, cached)
+    summary.activate()
+
+
 def _display_value(record: MarkRecord) -> str:
     if record.mark.point is not None and str(record.mark.point).strip():
         return str(record.mark.point)
@@ -43,6 +112,15 @@ def _numeric_point(record: MarkRecord) -> float | None:
     return None
 
 
+def _day_value(records: list[MarkRecord]) -> str | float:
+    """Keep multiple marks together; use numbers for single numeric grades."""
+    if len(records) == 1:
+        numeric = _numeric_point(records[0])
+        if numeric is not None:
+            return numeric
+    return ', '.join(_display_value(record) for record in records)
+
+
 def _write_detailed(book, grades: list[MarkRecord], start: date, end: date) -> None:
     """Create a journal grid with a column for every calendar day."""
     sheet = book.add_worksheet('Detailed')
@@ -63,15 +141,18 @@ def _write_detailed(book, grades: list[MarkRecord], start: date, end: date) -> N
         sheet.write_string(0, offset + 1, current.strftime('%d.%m.%Y'), heading)
     grouped = defaultdict(lambda: defaultdict(list))
     for record in grades:
-        grouped[record.subject][record.date].append(_display_value(record))
+        grouped[record.subject][record.date].append(record)
     for row, (subject, marks_by_date) in enumerate(grouped.items(), start=1):
         sheet.write_string(row, 0, subject, subject_format)
         max_lines = 2
         for offset in range(days):
             values = marks_by_date.get(start + timedelta(days=offset), [])
-            text = ', '.join(values)
+            value = _day_value(values)
+            text = str(value)
             fmt = cell_formats[(row - 1) % 2]
-            if text:
+            if isinstance(value, float):
+                sheet.write_number(row, offset + 1, value, fmt)
+            elif text:
                 sheet.write_string(row, offset + 1, text, fmt)
                 max_lines = max(max_lines, (len(text) + 9) // 10)
             else:
@@ -96,7 +177,7 @@ def _write_detailed(book, grades: list[MarkRecord], start: date, end: date) -> N
 
 def write_marks_report(
     records: list[MarkRecord], start: date, end: date, path: Path,
-    *, report_type: str = 'summary',
+    *, report_type: str = 'summary', style: str = 'styled',
 ) -> Path:
     """Write summary and source grades, with formula results cached for viewers.
 
@@ -105,11 +186,12 @@ def write_marks_report(
     """
     import xlsxwriter
 
+    _validate_style(style)
     if start > end:
         raise ValueError('start must be on or before end')
-    if report_type not in {'summary', 'detailed'}:
-        raise ValueError('report_type must be summary or detailed')
-    if report_type == 'detailed' and (end - start).days + 2 > 16384:
+    if report_type not in {'summary', 'detailed', 'combo'}:
+        raise ValueError('report_type must be summary, detailed or combo')
+    if report_type in {'detailed', 'combo'} and (end - start).days + 2 > 16384:
         raise ValueError('Detailed report exceeds the Excel column limit')
     path = Path(path)
     if path.suffix.lower() != '.xlsx':
@@ -125,7 +207,19 @@ def write_marks_report(
             temporary = Path(handle.name)
         with xlsxwriter.Workbook(str(temporary), {'strings_to_formulas': False, 'strings_to_urls': False}) as book:
             book.set_properties({'title': 'NIT grade report', 'comments': 'Source: NIT student diary API'})
-            if report_type == 'detailed':
+            if report_type == 'combo':
+                if style == 'simple':
+                    _write_simple_marks(book, grades, start, end)
+                    _write_simple_summary(book, grades)
+                else:
+                    _write_detailed(book, grades, start, end)
+                    _write_summary(book, grades, start, end)
+                book.worksheets()[0].activate()
+            elif style == 'simple' and report_type == 'summary':
+                _write_simple_summary(book, grades)
+            elif style == 'simple':
+                _write_simple_marks(book, grades, start, end)
+            elif report_type == 'detailed':
                 _write_detailed(book, grades, start, end)
             else:
                 _write_summary(book, grades, start, end)
@@ -179,8 +273,11 @@ def _write_summary(book, grades: list[MarkRecord], start: date, end: date) -> No
         details.write_datetime(row, 1, datetime.combine(record.date, datetime.min.time()), date_format)
         details.write_string(row, 2, record.subject, body)
         details.write_number(row, 3, record.lesson_number, body)
-        details.write_string(row, 4, _display_value(record), body)
         numeric = _numeric_point(record)
+        if numeric is not None:
+            details.write_number(row, 4, numeric, body)
+        else:
+            details.write_string(row, 4, _display_value(record), body)
         if numeric is not None:
             details.write_number(row, 5, numeric, number)
         else:
@@ -261,7 +358,7 @@ def _extra_contact_columns(people: list) -> tuple[list[str], list[list[str]]]:
     return headers, [[literal(record.get(key)) for key in keys] for record in records]
 
 
-def write_teachers_report(teachers: list["Teacher"], class_id: str, path: str | Path) -> Path:
+def write_teachers_report(teachers: list["Teacher"], class_id: str, path: str | Path, *, style: str = 'styled') -> Path:
     """Save a bordered teacher contact table."""
     teachers = sorted(teachers, key=lambda item: item.full_name.casefold())
     extra_headers, extra_rows = _extra_contact_columns(teachers)
@@ -278,11 +375,11 @@ def write_teachers_report(teachers: list["Teacher"], class_id: str, path: str | 
         ['Full name', 'Subjects', 'Email', 'Phone', 'School', 'Teacher classes',
          'Class teacher candidate', 'Roles', 'Active', 'Home address', *extra_headers],
         [38, 40, 34, 18, 32, 20, 24, 30, 12, 50, *([30] * len(extra_headers))],
-        'Class teacher candidates are inferred from teacherClasses; subjects are school-wide.',
+        'Class teacher candidates are inferred from teacherClasses; subjects are school-wide.', style=style,
     )
 
 
-def write_students_report(students: list["Student"], class_id: str, path: str | Path) -> Path:
+def write_students_report(students: list["Student"], class_id: str, path: str | Path, *, style: str = 'styled') -> Path:
     """Save student contacts with available home addresses."""
     students = sorted(students, key=lambda item: item.full_name.casefold())
     extra_headers, extra_rows = _extra_contact_columns(students)
@@ -296,17 +393,18 @@ def write_students_report(students: list["Student"], class_id: str, path: str | 
     return _write_contacts_report(
         rows, path, 'Students', class_id,
         ['Full name', 'Class', 'Email', 'Phone', 'School', 'Roles', 'Active', 'Home address', *extra_headers],
-        [38, 14, 34, 18, 32, 24, 12, 50, *([30] * len(extra_headers))],
+        [38, 14, 34, 18, 32, 24, 12, 50, *([30] * len(extra_headers))], style=style,
     )
 
 
 def _write_contacts_report(
     rows: list[list[str]], path: str | Path, sheet_name: str, class_id: str,
-    headers: list[str], widths: list[int], footer: str = '',
+    headers: list[str], widths: list[int], footer: str = '', *, style: str = 'styled',
 ) -> Path:
     """Write literal text values to an atomic, bordered Excel contact sheet."""
     import xlsxwriter
 
+    _validate_style(style)
     path = Path(path)
     if path.suffix.lower() != '.xlsx':
         raise ValueError('Report path must have an .xlsx extension')
@@ -317,40 +415,43 @@ def _write_contacts_report(
             temporary = Path(handle.name)
         with xlsxwriter.Workbook(str(temporary), {'strings_to_formulas': False, 'strings_to_urls': False}) as book:
             book.set_properties({'title': f'{sheet_name} for class {class_id}', 'comments': 'Source: NIT student API /users'})
-            sheet = book.add_worksheet(sheet_name)
-            base = {'font_name': 'Helvetica Neue', 'font_size': 10, 'valign': 'vcenter',
-                    'border': 1, 'border_color': '#BCC5CD', 'text_wrap': True}
-            header = book.add_format({**base, 'bold': True, 'bg_color': '#E8EBEE'})
-            formats = [book.add_format({**base, 'bg_color': color}) for color in ('#FFFFFF', '#F5F7F9')]
-            sheet.hide_gridlines(2)
-            sheet.set_row(0, 32)
-            for col, width in enumerate(widths):
-                sheet.set_column(col, col, width)
-            sheet.write_row(0, 0, headers, header)
-            for row, values in enumerate(rows, start=1):
-                lines = 2
-                fmt = formats[(row - 1) % 2]
-                for col, value in enumerate(values):
-                    # Literal strings preserve phone prefixes and prevent formula injection.
-                    if value:
-                        sheet.write_string(row, col, value, fmt)
-                    else:
-                        sheet.write_blank(row, col, None, fmt)
-                    lines = max(lines, sum(max(1, (len(line) + widths[col] - 4) // (widths[col] - 3)) for line in value.split('\n')))
-                sheet.set_row(row, 15 * lines)
-            if rows:
-                sheet.autofilter(0, 0, len(rows), len(headers) - 1)
+            if style == 'simple':
+                _simple_table(book, sheet_name, headers, rows)
             else:
-                sheet.merge_range(1, 0, 1, len(headers) - 1, f'No {sheet_name.lower()} found.', formats[0])
-                sheet.set_row(1, 30)
-            sheet.freeze_panes(1, 1)
-            sheet.set_landscape()
-            sheet.set_paper(8)
-            sheet.fit_to_pages(1, 0)
-            sheet.repeat_rows(0)
-            sheet.print_area(0, 0, max(1, len(rows)), len(headers) - 1)
-            if footer:
-                sheet.set_footer(footer)
+                sheet = book.add_worksheet(sheet_name)
+                base = {'font_name': 'Helvetica Neue', 'font_size': 10, 'valign': 'vcenter',
+                        'border': 1, 'border_color': '#BCC5CD', 'text_wrap': True}
+                header = book.add_format({**base, 'bold': True, 'bg_color': '#E8EBEE'})
+                formats = [book.add_format({**base, 'bg_color': color}) for color in ('#FFFFFF', '#F5F7F9')]
+                sheet.hide_gridlines(2)
+                sheet.set_row(0, 32)
+                for col, width in enumerate(widths):
+                    sheet.set_column(col, col, width)
+                sheet.write_row(0, 0, headers, header)
+                for row, values in enumerate(rows, start=1):
+                    lines = 2
+                    fmt = formats[(row - 1) % 2]
+                    for col, value in enumerate(values):
+                        # Literal strings preserve phone prefixes and prevent formula injection.
+                        if value:
+                            sheet.write_string(row, col, value, fmt)
+                        else:
+                            sheet.write_blank(row, col, None, fmt)
+                        lines = max(lines, sum(max(1, (len(line) + widths[col] - 4) // (widths[col] - 3)) for line in value.split('\n')))
+                    sheet.set_row(row, 15 * lines)
+                if rows:
+                    sheet.autofilter(0, 0, len(rows), len(headers) - 1)
+                else:
+                    sheet.merge_range(1, 0, 1, len(headers) - 1, f'No {sheet_name.lower()} found.', formats[0])
+                    sheet.set_row(1, 30)
+                sheet.freeze_panes(1, 1)
+                sheet.set_landscape()
+                sheet.set_paper(8)
+                sheet.fit_to_pages(1, 0)
+                sheet.repeat_rows(0)
+                sheet.print_area(0, 0, max(1, len(rows)), len(headers) - 1)
+                if footer:
+                    sheet.set_footer(footer)
         temporary.replace(path)
     finally:
         if temporary is not None:
@@ -359,10 +460,11 @@ def _write_contacts_report(
     return path
 
 
-def write_user_report(user: 'UserProfile', path: str | Path) -> Path:
+def write_user_report(user: 'UserProfile', path: str | Path, *, style: str = 'styled') -> Path:
     """Export the requested profile, schools and related people to one workbook."""
     import xlsxwriter
 
+    _validate_style(style)
     path = Path(path)
     if path.suffix.lower() != '.xlsx':
         raise ValueError('Report path must have an .xlsx extension')
@@ -422,6 +524,9 @@ def write_user_report(user: 'UserProfile', path: str | Path) -> Path:
             link_style = book.add_format({**base, 'font_color': '#1765A8', 'underline': True})
 
             def table(name, headers, rows, widths):
+                if style == 'simple':
+                    return _simple_table(book, name, headers,
+                                         [[text(value) for value in row] for row in rows])
                 sheet = book.add_worksheet(name)
                 sheet.hide_gridlines(2)
                 sheet.set_row(0, 32)
