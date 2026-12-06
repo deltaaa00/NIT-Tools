@@ -242,8 +242,14 @@ lookup. Student relation type values remain undocumented API codes.
 
 Default paths are `reports/teachers_CLASS_ID.xlsx` and
 `reports/students_CLASS_ID.xlsx`. Tables have borders, filters, wrapped text,
-and frozen headers. Contact reports omit birth dates, addresses, account
-codes, and relation records. Phone numbers are text to preserve leading zeros.
+and frozen headers. Contact reports include a Home address column using available
+`address` fields (`region`, `city`, `street`, `building`), or the address text
+when supplied as a string. Missing addresses leave the cell blank. Reports also include Birth date and additional fields present in the supplied
+user records, including identifiers, account codes, workplace, additional information,
+and relations. Nested objects use dotted API field names; lists use JSON text.
+Unknown codes and birth date values are preserved as supplied by the API.
+School membership data remains limited to the existing selected-school columns.
+No extra profile requests are made; unavailable fields remain blank. Phone numbers are text to preserve leading zeros.
 Empty lists still produce a workbook with a message. Existing destinations
 are replaced only after successful export.
 

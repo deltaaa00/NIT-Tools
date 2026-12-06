@@ -2,6 +2,12 @@
 
 Changes that affect library users are recorded here.
 
+## Unreleased
+
+- Include birth dates and additional supplied API fields in teacher and student
+  reports, preserving unknown codes, nested information, and relations.
+- Include available home addresses in teacher and student Excel contact reports.
+
 ## 0.2.0 — 2026-12-05
 
 - Add configurable in-memory diary caching and explicit refresh. Diary reads now

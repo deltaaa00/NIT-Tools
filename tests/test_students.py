@@ -16,7 +16,7 @@ def student(index=0):
         'id': f'student-{index}', 'fullName': f'Student {index:02}',
         'firstName': 'Example', 'lastName': 'Student', 'email': 'student@example.invalid',
         'phoneNumber': '0123456789', 'birthDay': '2012-01-01',
-        'address': {'street': 'not-for-export'}, 'relations': [{'id': 'relation-id'}],
+        'address': {'street': 'Example Street'}, 'relations': [{'id': 'relation-id'}],
         'subjects': [
             {'schoolId': 999, 'schoolName': 'Other School', 'class': {'id': 'wrong', 'name': 'Other'}},
             {'schoolId': 75, 'schoolName': 'Example School', 'class': {'id': 'class-a', 'name': '9-A', 'hasNushRule': True},
@@ -74,8 +74,11 @@ class StudentsTests(unittest.TestCase):
                 values = [''.join(item.itertext()) for item in strings.findall('s:si', NS)]
                 self.assertIn('0123456789', values)
                 self.assertIn('9-A', values)
-                for value in ('2012-01-01', 'not-for-export', 'relation-id'):
-                    self.assertNotIn(value, values)
+                self.assertIn('Home address', values)
+                self.assertIn('Example Street', values)
+                self.assertIn('Birth date', values)
+                self.assertIn('2012-01-01', values)
+                self.assertIn('[{"id": "relation-id"}]', values)
                 self.assertEqual(sheet.find('.//s:pane', NS).attrib['topLeftCell'], 'B2')
         self.client._get.assert_not_called()
 
@@ -84,3 +87,35 @@ class StudentsTests(unittest.TestCase):
             path = write_students_report([], 'class-a', Path(folder) / 'empty.xlsx')
             with ZipFile(path) as book:
                 self.assertIn(b'No students found.', book.read('xl/sharedStrings.xml'))
+
+    def test_extra_fields_align_across_students_and_preserve_literal_values(self):
+        first = student(0)
+        first.update(sex=0, emailConfirmed=False, workPlace={'position': '=Example'},
+                     additionalInfo={'interests': ['Music', 'Art']})
+        second = student(1)
+        second.pop('birthDay')
+        second['customField'] = 'Only second student'
+        with tempfile.TemporaryDirectory() as folder:
+            path = write_students_report(
+                [Student.from_dict(second, 75), Student.from_dict(first, 75)],
+                'class-a', Path(folder) / 'extra.xlsx')
+            with ZipFile(path) as book:
+                sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+                strings = ET.fromstring(book.read('xl/sharedStrings.xml'))
+                values = [''.join(item.itertext()) for item in strings.findall('s:si', NS)]
+                cells = {item.attrib['r']: item for item in sheet.findall('.//s:c', NS)}
+
+                def value(ref):
+                    node = cells[ref].find('s:v', NS)
+                    return values[int(node.text)] if node is not None else None
+
+                columns = {value(ref): ref[:-1] for ref in cells if ref.endswith('1')}
+                self.assertEqual(value(columns['Birth date'] + '2'), '2012-01-01')
+                self.assertIsNone(value(columns['Birth date'] + '3'))
+                self.assertEqual(value(columns['sex'] + '2'), '0')
+                self.assertEqual(value(columns['emailConfirmed'] + '2'), 'false')
+                self.assertEqual(value(columns['workPlace.position'] + '2'), '=Example')
+                self.assertEqual(value(columns['additionalInfo.interests'] + '2'), '["Music", "Art"]')
+                self.assertEqual(value(columns['customField'] + '3'), 'Only second student')
+                self.assertTrue(all(cell.find('s:f', NS) is None for cell in cells.values()))
+                self.assertNotIn('Other School', values)

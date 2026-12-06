@@ -15,7 +15,7 @@ def example_teacher():
     return Teacher.from_dict({
         'id': 'teacher', 'fullName': '=Example Teacher', 'email': 'teacher@example.invalid',
         'phoneNumber': '0123456789', 'birthDay': '1980-01-01',
-        'address': {'street': 'not-for-export'}, 'isActive': True,
+        'address': {'street': 'Example Street'}, 'isActive': True,
         'subjects': [{'schoolId': 75, 'schoolName': 'Example School',
                       'subjects': [{'name': 'Algebra'}, {'name': 'Geometry'}],
                       'teacherClasses': [{'id': 'class', 'name': '9-A'}],
@@ -35,8 +35,10 @@ class TeachersReportTests(unittest.TestCase):
                 self.assertEqual(values[int(cells['D2'].find('s:v', NS).text)], '0123456789')
                 self.assertEqual(values[int(cells['G2'].find('s:v', NS).text)], 'Yes')
                 self.assertEqual(values[int(cells['B2'].find('s:v', NS).text)], 'Algebra\nGeometry')
-                self.assertNotIn('not-for-export', values)
-                self.assertNotIn('1980-01-01', values)
+                self.assertEqual(values[int(cells['J1'].find('s:v', NS).text)], 'Home address')
+                self.assertEqual(values[int(cells['J2'].find('s:v', NS).text)], 'Example Street')
+                self.assertIn('Birth date', values)
+                self.assertIn('1980-01-01', values)
                 self.assertTrue(all(item.find('s:f', NS) is None for item in cells.values()))
                 styles = ET.fromstring(book.read('xl/styles.xml')).find('s:cellXfs', NS)
                 for item in cells.values():

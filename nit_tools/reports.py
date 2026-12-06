@@ -220,35 +220,83 @@ def _write_summary(book, grades: list[MarkRecord], start: date, end: date) -> No
     summary.activate()
 
 
+def _home_address(raw: dict) -> str:
+    """Format available home address fields without inventing missing parts."""
+    address = raw.get('address')
+    if isinstance(address, str):
+        return address
+    if not isinstance(address, dict):
+        return ''
+    return ', '.join(str(address[key]) for key in ('region', 'city', 'street', 'building')
+                     if address.get(key) is not None and address[key] != '')
+
+
+def _extra_contact_columns(people: list) -> tuple[list[str], list[list[str]]]:
+    """Keep additional API fields, preserving unknown codes and empty values."""
+    represented = {'fullName', 'email', 'phoneNumber', 'isActive', 'subjects'}
+
+    def flatten(data: dict, prefix: str = '') -> dict:
+        result = {}
+        for key, value in data.items():
+            if not prefix and key in represented:
+                continue
+            name = f'{prefix}.{key}' if prefix else key
+            if isinstance(value, dict) and value:
+                result.update(flatten(value, name))
+            else:
+                result[name] = value
+        return result
+
+    records = [flatten(person.raw) for person in people]
+    keys = ['birthDay', *sorted({key for record in records for key in record} - {'birthDay'})]
+    headers = ['Birth date' if key == 'birthDay' else key for key in keys]
+
+    def literal(value) -> str:
+        if value is None:
+            return ''
+        if isinstance(value, (dict, list, bool)):
+            return json.dumps(value, ensure_ascii=False)
+        return str(value)
+
+    return headers, [[literal(record.get(key)) for key in keys] for record in records]
+
+
 def write_teachers_report(teachers: list["Teacher"], class_id: str, path: str | Path) -> Path:
     """Save a bordered teacher contact table."""
+    teachers = sorted(teachers, key=lambda item: item.full_name.casefold())
+    extra_headers, extra_rows = _extra_contact_columns(teachers)
     rows = [
         [teacher.full_name, '\n'.join(teacher.subjects), teacher.email or '', teacher.phone or '',
          teacher.school_name or '', '\n'.join(item.name for item in teacher.teacher_classes),
          'Yes' if any(item.id == class_id for item in teacher.teacher_classes) else 'No',
-         '\n'.join(teacher.roles), 'Yes' if teacher.is_active else 'No']
-        for teacher in sorted(teachers, key=lambda item: item.full_name.casefold())
+         '\n'.join(teacher.roles), 'Yes' if teacher.is_active else 'No', _home_address(teacher.raw)]
+        for teacher in teachers
     ]
+    rows = [row + extra for row, extra in zip(rows, extra_rows)]
     return _write_contacts_report(
         rows, path, 'Teachers', class_id,
         ['Full name', 'Subjects', 'Email', 'Phone', 'School', 'Teacher classes',
-         'Class teacher candidate', 'Roles', 'Active'],
-        [38, 40, 34, 18, 32, 20, 24, 30, 12],
+         'Class teacher candidate', 'Roles', 'Active', 'Home address', *extra_headers],
+        [38, 40, 34, 18, 32, 20, 24, 30, 12, 50, *([30] * len(extra_headers))],
         'Class teacher candidates are inferred from teacherClasses; subjects are school-wide.',
     )
 
 
 def write_students_report(students: list["Student"], class_id: str, path: str | Path) -> Path:
-    """Save student contacts without birth dates, addresses or relationship data."""
+    """Save student contacts with available home addresses."""
+    students = sorted(students, key=lambda item: item.full_name.casefold())
+    extra_headers, extra_rows = _extra_contact_columns(students)
     rows = [
         [student.full_name, student.class_name or '', student.email or '', student.phone or '',
-         student.school_name or '', '\n'.join(student.roles), 'Yes' if student.is_active else 'No']
-        for student in sorted(students, key=lambda item: item.full_name.casefold())
+         student.school_name or '', '\n'.join(student.roles), 'Yes' if student.is_active else 'No',
+         _home_address(student.raw)]
+        for student in students
     ]
+    rows = [row + extra for row, extra in zip(rows, extra_rows)]
     return _write_contacts_report(
         rows, path, 'Students', class_id,
-        ['Full name', 'Class', 'Email', 'Phone', 'School', 'Roles', 'Active'],
-        [38, 14, 34, 18, 32, 24, 12],
+        ['Full name', 'Class', 'Email', 'Phone', 'School', 'Roles', 'Active', 'Home address', *extra_headers],
+        [38, 14, 34, 18, 32, 24, 12, 50, *([30] * len(extra_headers))],
     )
 
 
