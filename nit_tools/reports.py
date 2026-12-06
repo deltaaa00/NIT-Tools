@@ -84,7 +84,6 @@ def _write_simple_summary(book, grades):
             (5, 'MAX', max(values) if values else ''),
         ):
             summary.write_formula(row, col, f'=IF(C{row + 1}=0,"",{function}({points}))', None, cached)
-    summary.activate()
 
 
 def _display_value(record: MarkRecord) -> str:
@@ -214,7 +213,6 @@ def write_marks_report(
                 else:
                     _write_detailed(book, grades, start, end)
                     _write_summary(book, grades, start, end)
-                book.worksheets()[0].activate()
             elif style == 'simple' and report_type == 'summary':
                 _write_simple_summary(book, grades)
             elif style == 'simple':
@@ -223,6 +221,7 @@ def write_marks_report(
                 _write_detailed(book, grades, start, end)
             else:
                 _write_summary(book, grades, start, end)
+            book.worksheets()[0].activate()
         temporary.replace(path)
     finally:
         if temporary is not None:
@@ -314,7 +313,6 @@ def _write_summary(book, grades: list[MarkRecord], start: date, end: date) -> No
         details.autofilter(6, 1, 6 + len(grades), 8)
     summary.print_area(1, 1, max(7, 6 + len(grouped)), 6)
     details.print_area(1, 1, max(7, 6 + len(grades)), 8)
-    summary.activate()
 
 
 def _home_address(raw: dict) -> str:

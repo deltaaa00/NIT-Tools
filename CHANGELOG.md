@@ -2,6 +2,11 @@
 
 Changes that affect library users are recorded here.
 
+## 0.3.1 — 2026-12-06
+
+- Select only the journal sheet when opening combo reports, preventing grouped
+  edits from copying grades onto Summary.
+
 ## 0.3.0 — 2026-12-06
 
 - Add optional disk diary caching, enabled by default by `connect()` in `.nit-cache`.

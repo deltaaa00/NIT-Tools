@@ -438,3 +438,5 @@ failures do not prevent API reads.
 `Summary`, and source `Grades` sheets in one workbook. Grades are fetched only
 once. Multiple grades on one date stay in the same journal cell; summary
 calculations use individual source grades and include all numeric marks.
+Only the journal sheet is selected on opening; edits to it do not also apply
+to `Summary` through grouped sheet selection.

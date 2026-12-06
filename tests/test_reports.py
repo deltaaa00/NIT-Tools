@@ -92,6 +92,11 @@ class ReportTests(unittest.TestCase):
                     with ZipFile(path) as book:
                         workbook = ET.fromstring(book.read('xl/workbook.xml'))
                         self.assertEqual([item.get('name') for item in workbook.findall('s:sheets/s:sheet', NS)], expected)
+                        self.assertEqual(workbook.find('s:bookViews/s:workbookView', NS).get('activeTab', '0'), '0')
+                        for index in range(1, 4):
+                            sheet = ET.fromstring(book.read(f'xl/worksheets/sheet{index}.xml'))
+                            view = sheet.find('s:sheetViews/s:sheetView', NS)
+                            self.assertEqual(view.get('tabSelected', '0'), '1' if index == 1 else '0')
                         summary = ET.fromstring(book.read('xl/worksheets/sheet2.xml'))
                         cells = {cell.get('r'): cell for cell in summary.findall('.//s:c', NS)}
                         ref = 'D2' if style == 'simple' else 'E8'
