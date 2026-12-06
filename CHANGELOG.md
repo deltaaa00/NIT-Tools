@@ -2,22 +2,17 @@
 
 Changes that affect library users are recorded here.
 
-## Unreleased
+## 0.3.0 — 2026-12-06
 
 - Add optional disk diary caching, enabled by default by `connect()` in `.nit-cache`.
 - Add `combo` reports containing journal, summary and source-grade sheets.
-
 - Respect `report_type="summary"` for simple reports, with plain summary and
   source-grade sheets instead of a journal grid.
-
 - Store single numeric grades as Excel numbers in journal reports and source
   grade tables; retain multiple daily grades together as text in journal cells.
-
 - Retry API connection failures and timeouts twice before raising `NetworkError`.
-
 - Add optional `simple` Excel styles with native gridlines and plain data tables;
   simple marks reports contain only subjects, dates and marks.
-
 - Include birth dates and additional supplied API fields in teacher and student
   reports, preserving unknown codes, nested information, and relations.
 - Include available home addresses in teacher and student Excel contact reports.
