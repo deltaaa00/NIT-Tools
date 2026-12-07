@@ -288,7 +288,7 @@ Avoid changing these containers unless that is intentional.
 | --- | --- |
 | `AuthResult` | `token`, `school_id`, `user_id`, `headers`, `cookies`, `local_storage`, `class_id`. No `raw`. |
 | `DiaryDay` | `date`, `lessons`, `is_day_off`, `raw`; computed `homework` and `marks`. |
-| `Lesson` | `number`, `subject`, `homework`, `content`, `marks`, `attachments`, `is_checked`, `is_required_to_submit`, `raw`; computed `has_homework`. |
+| `Lesson` | `number`, `subject`, `homework`, `content`, `marks`, `attachments`, `is_checked`, `is_required_to_submit`, `homework_updated_at`, `raw`; computed `has_homework`. |
 | `Attachment` | `id`, `name`, `url`. The signed URL can expire. No `raw`. |
 | `Mark` | `point: str or None`, `absence: int or None`, `raw`. |
 | `MarkRecord` | `date`, `subject`, `lesson_number`, `mark`; convenience `point` and `absence`. |

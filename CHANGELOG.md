@@ -2,6 +2,11 @@
 
 Changes that affect library users are recorded here.
 
+## 0.3.2 — 2026-12-07
+
+- Add `homework_updated_at` (`datetime | None`) to `Lesson`, parsed from
+  `homeworkUpdatedAt` when present.
+
 ## 0.3.1 — 2026-12-06
 
 - Select only the journal sheet when opening combo reports, preventing grouped

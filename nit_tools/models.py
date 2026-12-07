@@ -12,6 +12,12 @@ def parse_date(value: date | str) -> date:
     return date.fromisoformat(value) if isinstance(value, str) else value
 
 
+def _parse_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    return datetime.fromisoformat(f'{value[:-1]}+00:00' if value.endswith('Z') else value)
+
+
 @dataclass
 class Attachment:
     id: str
@@ -63,6 +69,7 @@ class Lesson:
     attachments: list[Attachment]
     is_checked: bool
     is_required_to_submit: bool
+    homework_updated_at: datetime | None
     raw: dict[str, Any] = field(repr=False)
 
     @property
@@ -78,7 +85,9 @@ class Lesson:
             marks=[Mark.from_dict(item) for item in data.get('marks', [])],
             attachments=[Attachment.from_dict(item) for item in data.get('homeworkAttachments', [])],
             is_checked=data.get('isChecked', False),
-            is_required_to_submit=data.get('isRequiredToSubmit', False), raw=data,
+            is_required_to_submit=data.get('isRequiredToSubmit', False),
+            homework_updated_at=_parse_datetime(data.get('homeworkUpdatedAt')),
+            raw=data,
         )
 
 

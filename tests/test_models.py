@@ -42,3 +42,17 @@ class DiaryTests(unittest.TestCase):
         self.assertIsNone(client.get_day(date(2026, 12, 2)))
         self.assertEqual(client.get_homework('2026-12-02'), [])
         self.assertEqual(client.get_day('2026-11-30').date, date(2026, 11, 30))
+
+    def test_homework_updated_at(self):
+        from datetime import datetime, timezone
+        day = DiaryDay.from_dict({'date': '2026-12-04T00:00:00Z', 'subjects': [
+            {'number': 1, 'subject': 'Algebra', 'homework': 'Ex 1', 'homeworkUpdatedAt': '2026-12-04T12:54:47.135Z'},
+            {'number': 2, 'subject': 'Biology', 'homework': 'Ex 2'},
+            {'number': 3, 'subject': 'Physics', 'homework': None, 'homeworkUpdatedAt': None},
+        ]})
+        self.assertEqual(
+            day.lessons[0].homework_updated_at,
+            datetime(2026, 12, 4, 12, 54, 47, 135000, tzinfo=timezone.utc),
+        )
+        self.assertIsNone(day.lessons[1].homework_updated_at)
+        self.assertIsNone(day.lessons[2].homework_updated_at)
